@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: manacity-ai-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "480"
+      - key: DATABASE_URL
+        value: sqlite:///./manacity.db
+      - key: UPLOAD_DIR
+        value: app/uploads
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "5"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ADMIN_INIT_NAME
+        sync: false
+      - key: ADMIN_INIT_EMAIL
+        sync: false
+      - key: ADMIN_INIT_PASSWORD
+        sync: false
+# NOTE ON STORAGE PERSISTENCE:
+# Free/ephemeral Render instances reset local disks on redeploy or spin-down.
+# To persist SQLite (`manacity.db`) and uploaded photos (`app/uploads`) in production,
+# attach a Render Persistent Disk (e.g., mounted at `/var/data` and point DATABASE_URL
+# and UPLOAD_DIR there) or migrate to PostgreSQL + external object storage (S3/R2).

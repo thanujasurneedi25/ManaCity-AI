@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Leaking municipal water supply pipeline along roadside">
+  <rect width="800" height="500" fill="#eff6ff"/>
+  <rect y="280" width="800" height="220" fill="#cbd5e1"/>
+  <rect y="360" width="800" height="140" fill="#475569"/>
+  <rect x="120" y="295" width="560" height="34" rx="10" fill="#1d4ed8"/>
+  <rect x="370" y="285" width="46" height="54" rx="6" fill="#0b1f3a"/>
+  <path d="M393 285 Q385 215 350 185 M393 285 Q405 200 440 175 M393 285 Q395 190 393 145" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+  <ellipse cx="400" cy="395" rx="190" ry="36" fill="#0ea5e9" opacity="0.5"/>
+  <rect x="24" y="24" width="225" height="36" rx="18" fill="#0b1f3a" fill-opacity="0.88"/>
+  <text x="42" y="47" fill="#ffffff" font-family="Inter, sans-serif" font-size="14" font-weight="600">Water Supply • Field Evidence</text>
+</svg>

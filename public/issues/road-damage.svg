@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Road damage with deep asphalt pothole near intersection">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#eff6ff"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#sky)"/>
+  <rect x="40" y="90" width="120" height="160" rx="6" fill="#cbd5e1"/>
+  <rect x="190" y="60" width="150" height="190" rx="6" fill="#94a3b8"/>
+  <rect x="470" y="80" width="140" height="170" rx="6" fill="#cbd5e1"/>
+  <rect x="640" y="100" width="110" height="150" rx="6" fill="#94a3b8"/>
+  <rect y="250" width="800" height="250" fill="url(#road)"/>
+  <rect y="250" width="800" height="16" fill="#94a3b8"/>
+  <line x1="60" y1="360" x2="170" y2="360" stroke="#f8fafc" stroke-width="10" stroke-linecap="round"/>
+  <line x1="250" y1="360" x2="360" y2="360" stroke="#f8fafc" stroke-width="10" stroke-linecap="round"/>
+  <line x1="560" y1="360" x2="670" y2="360" stroke="#f8fafc" stroke-width="10" stroke-linecap="round"/>
+  <ellipse cx="420" cy="375" rx="115" ry="44" fill="#0f172a"/>
+  <ellipse cx="420" cy="378" rx="95" ry="30" fill="#475569"/>
+  <path d="M325 372 L295 390 M515 368 L548 392 M380 335 L360 315 M465 415 L490 432" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+  <g transform="translate(565, 290)">
+    <polygon points="28,0 50,75 6,75" fill="#f97316"/>
+    <rect x="14" y="25" width="28" height="10" fill="#fff"/>
+    <rect x="10" y="48" width="36" height="10" fill="#fff"/>
+    <rect x="0" y="75" width="56" height="8" rx="3" fill="#ea580c"/>
+  </g>
+  <rect x="24" y="24" width="230" height="36" rx="18" fill="#0b1f3a" fill-opacity="0.88"/>
+  <text x="42" y="47" fill="#ffffff" font-family="Inter, sans-serif" font-size="14" font-weight="600">Road Damage • Field Evidence</text>
+</svg>

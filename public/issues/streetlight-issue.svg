@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Non-functioning streetlight along dark urban avenue">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#061326"/>
+      <stop offset="100%" stop-color="#112d52"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#night)"/>
+  <circle cx="150" cy="95" r="2" fill="#93c5fd"/>
+  <circle cx="290" cy="60" r="2" fill="#93c5fd"/>
+  <circle cx="620" cy="80" r="2.5" fill="#bfdbfe"/>
+  <rect y="360" width="800" height="140" fill="#1e293b"/>
+  <rect x="385" y="100" width="14" height="270" fill="#64748b"/>
+  <path d="M392 105 Q430 85 485 100" fill="none" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
+  <rect x="468" y="96" width="44" height="16" rx="6" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="478" y1="120" x2="504" y2="146" stroke="#f87171" stroke-width="4" stroke-linecap="round"/>
+  <line x1="504" y1="120" x2="478" y2="146" stroke="#f87171" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="160" cy="210" r="35" fill="#fde047" opacity="0.22"/>
+  <rect x="155" y="210" width="8" height="150" fill="#475569"/>
+  <rect x="24" y="24" width="245" height="36" rx="18" fill="#1d4ed8" fill-opacity="0.9"/>
+  <text x="42" y="47" fill="#ffffff" font-family="Inter, sans-serif" font-size="14" font-weight="600">Streetlight Issues • Field Evidence</text>
+</svg>
