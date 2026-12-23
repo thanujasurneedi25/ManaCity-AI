@@ -5,22 +5,39 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const IST_TIME_ZONE = "Asia/Kolkata";
+
+export function parseUtcTimestamp(iso: string): Date {
+  const trimmed = iso.trim();
+  if (!trimmed) return new Date(NaN);
+  // SQLite stores UTC timestamps without a trailing 'Z' or offset; normalize to UTC.
+  const hasExplicitZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = hasExplicitZone
+    ? trimmed
+    : `${trimmed.replace(" ", "T")}Z`;
+  return new Date(normalized);
+}
+
 export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
+  const date = parseUtcTimestamp(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-IN", {
+  const formatted = new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST_TIME_ZONE,
     day: "2-digit",
     month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: true,
   }).format(date);
+  return `${formatted} IST`;
 }
 
 export function formatShortDate(iso: string): string {
-  const date = new Date(iso);
+  const date = parseUtcTimestamp(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST_TIME_ZONE,
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -28,7 +45,7 @@ export function formatShortDate(iso: string): string {
 }
 
 export function formatRelativeTime(iso: string): string {
-  const date = new Date(iso);
+  const date = parseUtcTimestamp(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const diffMs = Date.now() - date.getTime();
   const diffMins = Math.floor(diffMs / 60000);

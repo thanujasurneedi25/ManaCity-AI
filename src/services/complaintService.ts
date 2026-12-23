@@ -1,4 +1,5 @@
 import { CATEGORY_CONFIG } from "@/data/mockComplaints";
+import { formatShortDate, parseUtcTimestamp } from "@/lib/utils";
 import { apiRequest, resolveAssetUrl } from "@/services/apiClient";
 import type {
   AIAnalysisPreview,
@@ -133,7 +134,7 @@ function mapHistoryItem(dto: BackendHistoryDto): TimelineEvent {
 export function mapComplaintDto(dto: BackendComplaintDto): Complaint {
   const categoryMeta =
     CATEGORY_CONFIG[dto.category] || CATEGORY_CONFIG["Road Damage"];
-  const created = new Date(dto.created_at);
+  const created = parseUtcTimestamp(dto.created_at);
   const etaDate = new Date(
     created.getTime() + categoryMeta.slaHours * 60 * 60 * 1000
   );
@@ -142,11 +143,7 @@ export function mapComplaintDto(dto: BackendComplaintDto): Complaint {
       ? "Completed"
       : dto.status === "Rejected"
         ? "Closed (Rejected)"
-        : new Intl.DateTimeFormat("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          }).format(etaDate);
+        : formatShortDate(etaDate.toISOString());
 
   const hasUploadedImage = Boolean(dto.image_path);
   const imageUrl = dto.image_path

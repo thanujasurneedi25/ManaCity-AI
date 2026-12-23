@@ -133,6 +133,60 @@ DEMO_COMPLAINTS = [
         "hours_ago": 24,
         "history_notes": [],
     },
+    {
+        "complaint_id": "MC-2026-D008",
+        "title": "Flickering streetlight poles fixed along IT corridor walkway",
+        "description": (
+            "Three LED streetlight poles near the Mindspace underpass were flickering "
+            "and causing poor visibility for evening pedestrians."
+        ),
+        "category": "Streetlight Issues",
+        "locality": "Gachibowli",
+        "landmark": "Mindspace Underpass North Exit",
+        "status": "Resolved",
+        "hours_ago": 96,
+        "history_notes": [
+            ("Pending", "Under Review", "Assigned to Urban Electrical & Lighting Grid."),
+            ("Under Review", "In Progress", "Line crew replaced faulty driver units on all 3 poles."),
+            ("In Progress", "Resolved", "Night illumination verified at 100% output."),
+        ],
+    },
+    {
+        "complaint_id": "MC-2026-D009",
+        "title": "Clogged storm drain cleared near Secunderabad Clock Tower",
+        "description": (
+            "Accumulated silt and plastic debris blocked the roadside stormwater grate, "
+            "causing rainwater stagnation at the bus bay."
+        ),
+        "category": "Drainage Problems",
+        "locality": "Secunderabad",
+        "landmark": "Clock Tower Bus Bay East",
+        "status": "Resolved",
+        "hours_ago": 120,
+        "history_notes": [
+            ("Pending", "Under Review", "Stormwater & Sewerage Cell scheduled jetting unit."),
+            ("Under Review", "In Progress", "Desilting and grate clearance completed."),
+            ("In Progress", "Resolved", "Drain flow restored and debris hauled away."),
+        ],
+    },
+    {
+        "complaint_id": "MC-2026-D010",
+        "title": "Leaking municipal water valve repaired in Ameerpet",
+        "description": (
+            "Continuous water seepage from a damaged street-level distribution valve "
+            "near the metro station exit was flooding the service lane."
+        ),
+        "category": "Water Supply",
+        "locality": "Ameerpet",
+        "landmark": "Metro Station Gate B Service Road",
+        "status": "Resolved",
+        "hours_ago": 84,
+        "history_notes": [
+            ("Pending", "Under Review", "Waterworks Board inspected valve chamber."),
+            ("Under Review", "In Progress", "Replaced worn gasket and sealed main joint."),
+            ("In Progress", "Resolved", "Pressure test passed with zero leakage."),
+        ],
+    },
 ]
 
 

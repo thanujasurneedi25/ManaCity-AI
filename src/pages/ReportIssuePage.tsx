@@ -2,10 +2,14 @@ import * as React from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
+  ExternalLink,
   ImagePlus,
   Loader2,
+  LocateFixed,
   MapPin,
+  RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
@@ -26,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useComplaints } from "@/context/ComplaintContext";
 import { CATEGORY_CONFIG, LOCALITIES } from "@/data/mockComplaints";
+import { detectCurrentLocation, type DetectedLocation } from "@/lib/geolocation";
 import { cn } from "@/lib/utils";
 import { ISSUE_CATEGORIES, type AIAnalysisPreview, type IssueCategory } from "@/types/complaint";
 
@@ -57,6 +62,14 @@ export function ReportIssuePage() {
   const [category, setCategory] = React.useState<IssueCategory>(defaultCategory);
   const [locality, setLocality] = React.useState("");
   const [landmark, setLandmark] = React.useState("");
+  const [locationStatus, setLocationStatus] = React.useState<
+    "idle" | "detecting" | "detected" | "error"
+  >("detecting");
+  const [locationError, setLocationError] = React.useState<string | null>(null);
+  const [detectedLocation, setDetectedLocation] =
+    React.useState<DetectedLocation | null>(null);
+  const [localityEditedManually, setLocalityEditedManually] = React.useState(false);
+  const [landmarkEditedManually, setLandmarkEditedManually] = React.useState(false);
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState("");
   const [dragActive, setDragActive] = React.useState(false);
@@ -72,6 +85,9 @@ export function ReportIssuePage() {
   const localityRef = React.useRef<HTMLInputElement>(null);
   const landmarkRef = React.useRef<HTMLInputElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const cameraInputRef = React.useRef<HTMLInputElement>(null);
+  const localityEditedRef = React.useRef(false);
+  const landmarkEditedRef = React.useRef(false);
   const [prevParam, setPrevParam] = React.useState(initialCategoryParam);
 
   if (
@@ -108,6 +124,100 @@ export function ReportIssuePage() {
     },
     []
   );
+
+  const applyDetectedLocation = React.useCallback(
+    (result: DetectedLocation, forceOverwrite: boolean) => {
+      setDetectedLocation(result);
+      setLocationStatus("detected");
+
+      let nextLocality = "";
+      let nextLandmark = "";
+
+      if ((forceOverwrite || !localityEditedRef.current) && result.locality) {
+        nextLocality = result.locality;
+        setLocality(result.locality);
+        setLocalityEditedManually(false);
+        localityEditedRef.current = false;
+      }
+
+      if ((forceOverwrite || !landmarkEditedRef.current) && result.landmark) {
+        nextLandmark = result.landmark;
+        setLandmark(result.landmark);
+        setLandmarkEditedManually(false);
+        landmarkEditedRef.current = false;
+      }
+
+      setErrors((prev) => {
+        const updated = { ...prev };
+        if (nextLocality.trim().length >= 2) delete updated.locality;
+        if (nextLandmark.trim().length >= 3) delete updated.landmark;
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleDetectLocation = React.useCallback(
+    async (forceOverwrite = false) => {
+      setLocationStatus("detecting");
+      setLocationError(null);
+      try {
+        const result = await detectCurrentLocation();
+        applyDetectedLocation(result, forceOverwrite);
+      } catch (err) {
+        setLocationStatus("error");
+        setLocationError(
+          err instanceof Error
+            ? err.message
+            : "Unable to detect your location automatically."
+        );
+      }
+    },
+    [applyDetectedLocation]
+  );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    detectCurrentLocation()
+      .then((result) => {
+        if (!cancelled) {
+          applyDetectedLocation(result, false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLocationStatus("error");
+          setLocationError(
+            err instanceof Error
+              ? err.message
+              : "Unable to detect your location automatically."
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [applyDetectedLocation]);
+
+  const handleResetToDetectedLocation = () => {
+    if (!detectedLocation) return;
+    if (detectedLocation.locality) {
+      setLocality(detectedLocation.locality);
+      setLocalityEditedManually(false);
+      localityEditedRef.current = false;
+    }
+    if (detectedLocation.landmark) {
+      setLandmark(detectedLocation.landmark);
+      setLandmarkEditedManually(false);
+      landmarkEditedRef.current = false;
+    }
+    setErrors((prev) => ({
+      ...prev,
+      locality: undefined,
+      landmark: undefined,
+    }));
+  };
 
   const handleBlur = (field: keyof FormErrors) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -434,106 +544,255 @@ export function ReportIssuePage() {
                 )}
               </div>
 
-              {/* Locality & Landmark */}
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="complaint-locality">
-                    Locality / Area{" "}
-                    <span aria-hidden="true" className="text-red-600">*</span>
-                  </Label>
-                  <p id="locality-hint" className="text-xs text-slate-500">
-                    Select from suggestions or type your neighborhood.
-                  </p>
-                  <Input
-                    ref={localityRef}
-                    id="complaint-locality"
-                    name="locality"
-                    list="locality-suggestions"
-                    required
-                    value={locality}
-                    onChange={(e) => {
-                      setLocality(e.target.value);
-                      if (showError("locality")) {
-                        setErrors(
-                          validateValues({
-                            title,
-                            description,
-                            locality: e.target.value,
-                            landmark,
-                          })
-                        );
-                      }
-                    }}
-                    onBlur={() => handleBlur("locality")}
-                    placeholder="e.g., Madhapur"
-                    aria-invalid={showError("locality") ? "true" : "false"}
-                    aria-describedby={
-                      showError("locality")
-                        ? "locality-hint locality-error"
-                        : "locality-hint"
-                    }
-                  />
-                  <datalist id="locality-suggestions">
-                    {LOCALITIES.map((loc) => (
-                      <option key={loc} value={loc} />
-                    ))}
-                  </datalist>
-                  {showError("locality") && (
-                    <p
-                      id="locality-error"
-                      className="flex items-center gap-1.5 text-xs font-semibold text-red-600"
-                    >
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Error: {errors.locality}</span>
-                    </p>
+              {/* Auto-Tracked Location & Address Verification */}
+              <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-9 items-center justify-center rounded-xl bg-blue-100 text-[#1d4ed8]">
+                      <LocateFixed className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-[#0b1f3a]">
+                        Issue Location (Auto-Tracked)
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Automatically detected from your device. Verify and edit below if needed.
+                      </p>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleDetectLocation(true)}
+                    disabled={locationStatus === "detecting"}
+                    className="bg-white"
+                  >
+                    {locationStatus === "detecting" ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>Detecting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Re-detect Location</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {/* Live Location Status Banner */}
+                <div aria-live="polite">
+                  {locationStatus === "detecting" && (
+                    <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-medium text-[#1d4ed8]">
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                      <span>
+                        Tracking your current GPS location and resolving street address...
+                      </span>
+                    </div>
+                  )}
+
+                  {locationStatus === "detected" && detectedLocation && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3.5 text-xs text-emerald-950">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                          <span>Location tracked automatically</span>
+                          {detectedLocation.accuracyMeters !== null && (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                              ±{detectedLocation.accuracyMeters}m accuracy
+                            </span>
+                          )}
+                        </div>
+                        <a
+                          href={`https://www.openstreetmap.org/?mlat=${detectedLocation.latitude}&mlon=${detectedLocation.longitude}#map=17/${detectedLocation.latitude}/${detectedLocation.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#1d4ed8] hover:underline"
+                        >
+                          <span>Check on Map</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-emerald-900">
+                        {detectedLocation.formattedAddress}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-700">
+                        <span>
+                          GPS: {detectedLocation.latitude.toFixed(5)},{" "}
+                          {detectedLocation.longitude.toFixed(5)}
+                        </span>
+                        {(localityEditedManually || landmarkEditedManually) && (
+                          <button
+                            type="button"
+                            onClick={handleResetToDetectedLocation}
+                            className="font-semibold text-[#1d4ed8] hover:underline"
+                          >
+                            Reset to auto-detected address
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {locationStatus === "error" && locationError && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+                      <div className="flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                        <span>{locationError}</span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleDetectLocation(true)}
+                        className="h-7 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        Try Again
+                      </Button>
+                    </div>
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="complaint-landmark">
-                    Nearby Landmark{" "}
-                    <span aria-hidden="true" className="text-red-600">*</span>
-                  </Label>
-                  <p id="landmark-hint" className="text-xs text-slate-500">
-                    Mention a junction, metro pillar, school, or gate number.
-                  </p>
-                  <Input
-                    ref={landmarkRef}
-                    id="complaint-landmark"
-                    name="landmark"
-                    required
-                    value={landmark}
-                    onChange={(e) => {
-                      setLandmark(e.target.value);
-                      if (showError("landmark")) {
-                        setErrors(
-                          validateValues({
-                            title,
-                            description,
-                            locality,
-                            landmark: e.target.value,
-                          })
-                        );
-                      }
-                    }}
-                    onBlur={() => handleBlur("landmark")}
-                    placeholder="e.g., Opposite Metro Pillar A712"
-                    aria-invalid={showError("landmark") ? "true" : "false"}
-                    aria-describedby={
-                      showError("landmark")
-                        ? "landmark-hint landmark-error"
-                        : "landmark-hint"
-                    }
-                  />
-                  {showError("landmark") && (
-                    <p
-                      id="landmark-error"
-                      className="flex items-center gap-1.5 text-xs font-semibold text-red-600"
-                    >
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Error: {errors.landmark}</span>
+                {/* Editable Locality & Landmark / Street Address */}
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="complaint-locality">
+                        Locality / Area{" "}
+                        <span aria-hidden="true" className="text-red-600">*</span>
+                      </Label>
+                      {detectedLocation && (
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            localityEditedManually
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-emerald-100 text-emerald-800"
+                          )}
+                        >
+                          {localityEditedManually ? "Edited" : "Auto-filled"}
+                        </span>
+                      )}
+                    </div>
+                    <p id="locality-hint" className="text-xs text-slate-500">
+                      Check the detected area or edit if incorrect.
                     </p>
-                  )}
+                    <Input
+                      ref={localityRef}
+                      id="complaint-locality"
+                      name="locality"
+                      autoComplete="address-level2"
+                      list="locality-suggestions"
+                      required
+                      value={locality}
+                      onChange={(e) => {
+                        setLocality(e.target.value);
+                        setLocalityEditedManually(true);
+                        localityEditedRef.current = true;
+                        if (showError("locality")) {
+                          setErrors(
+                            validateValues({
+                              title,
+                              description,
+                              locality: e.target.value,
+                              landmark,
+                            })
+                          );
+                        }
+                      }}
+                      onBlur={() => handleBlur("locality")}
+                      placeholder="e.g., Madhapur"
+                      aria-invalid={showError("locality") ? "true" : "false"}
+                      aria-describedby={
+                        showError("locality")
+                          ? "locality-hint locality-error"
+                          : "locality-hint"
+                      }
+                      className="bg-white"
+                    />
+                    <datalist id="locality-suggestions">
+                      {LOCALITIES.map((loc) => (
+                        <option key={loc} value={loc} />
+                      ))}
+                    </datalist>
+                    {showError("locality") && (
+                      <p
+                        id="locality-error"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-red-600"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Error: {errors.locality}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="complaint-landmark">
+                        Address / Nearby Landmark{" "}
+                        <span aria-hidden="true" className="text-red-600">*</span>
+                      </Label>
+                      {detectedLocation && (
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            landmarkEditedManually
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-emerald-100 text-emerald-800"
+                          )}
+                        >
+                          {landmarkEditedManually ? "Edited" : "Auto-filled"}
+                        </span>
+                      )}
+                    </div>
+                    <p id="landmark-hint" className="text-xs text-slate-500">
+                      Verify street/landmark or type the exact address.
+                    </p>
+                    <Input
+                      ref={landmarkRef}
+                      id="complaint-landmark"
+                      name="landmark"
+                      autoComplete="street-address"
+                      required
+                      value={landmark}
+                      onChange={(e) => {
+                        setLandmark(e.target.value);
+                        setLandmarkEditedManually(true);
+                        landmarkEditedRef.current = true;
+                        if (showError("landmark")) {
+                          setErrors(
+                            validateValues({
+                              title,
+                              description,
+                              locality,
+                              landmark: e.target.value,
+                            })
+                          );
+                        }
+                      }}
+                      onBlur={() => handleBlur("landmark")}
+                      placeholder="e.g., Opposite Metro Pillar A712"
+                      aria-invalid={showError("landmark") ? "true" : "false"}
+                      aria-describedby={
+                        showError("landmark")
+                          ? "landmark-hint landmark-error"
+                          : "landmark-hint"
+                      }
+                      className="bg-white"
+                    />
+                    {showError("landmark") && (
+                      <p
+                        id="landmark-error"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-red-600"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Error: {errors.landmark}</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -566,6 +825,17 @@ export function ReportIssuePage() {
                     accept="image/png,image/jpeg,image/webp"
                     onChange={handleFileChange}
                     aria-describedby="image-hint"
+                    className="visually-hidden"
+                  />
+                  <input
+                    ref={cameraInputRef}
+                    id="issue-image-camera"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    capture="environment"
+                    onChange={handleFileChange}
+                    aria-hidden="true"
+                    tabIndex={-1}
                     className="visually-hidden"
                   />
 
@@ -622,7 +892,16 @@ export function ReportIssuePage() {
                       <p className="mt-1 text-xs text-slate-500">
                         Files are verified by extension and content signature on the server.
                       </p>
-                      <div className="mt-4">
+                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => cameraInputRef.current?.click()}
+                        >
+                          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Take Photo</span>
+                        </Button>
                         <Button
                           type="button"
                           variant="secondary"

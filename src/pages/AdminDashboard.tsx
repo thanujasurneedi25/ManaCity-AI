@@ -66,6 +66,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useComplaints } from "@/context/ComplaintContext";
 import { formatShortDate } from "@/lib/utils";
@@ -102,11 +103,13 @@ export function AdminDashboard() {
     updateComplaintStatus,
   } = useComplaints();
 
+  const [queueTab, setQueueTab] = React.useState<"all" | "resolved">("all");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<"All" | ComplaintStatus>("All");
   const [priorityFilter, setPriorityFilter] = React.useState<"All" | PriorityLevel>("All");
   const [aiCategoryFilter, setAiCategoryFilter] = React.useState<string>("All");
   const [duplicateFilter, setDuplicateFilter] = React.useState<"all" | "duplicates">("all");
+  const effectiveStatusFilter = queueTab === "resolved" ? "Resolved" : statusFilter;
 
   // Manage Dialog State
   const [editingComplaint, setEditingComplaint] = React.useState<Complaint | null>(null);
@@ -129,7 +132,7 @@ export function AdminDashboard() {
   React.useEffect(() => {
     void refreshAdminData({
       aiCategory: aiCategoryFilter,
-      status: statusFilter,
+      status: effectiveStatusFilter,
       priority: priorityFilter,
       potentialDuplicates: duplicateFilter === "duplicates",
       search: searchQuery,
@@ -137,7 +140,7 @@ export function AdminDashboard() {
   }, [
     refreshAdminData,
     aiCategoryFilter,
-    statusFilter,
+    effectiveStatusFilter,
     priorityFilter,
     duplicateFilter,
     searchQuery,
@@ -302,7 +305,7 @@ export function AdminDashboard() {
             onClick={() =>
               void refreshAdminData({
                 aiCategory: aiCategoryFilter,
-                status: statusFilter,
+                status: effectiveStatusFilter,
                 priority: priorityFilter,
                 potentialDuplicates: duplicateFilter === "duplicates",
                 search: searchQuery,
@@ -518,23 +521,49 @@ export function AdminDashboard() {
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <CardTitle id="admin-table-caption">
-                All Complaints Queue &amp; AI Triage
+                {queueTab === "resolved"
+                  ? "Completed & Resolved Complaints"
+                  : "All Complaints Queue & AI Triage"}
               </CardTitle>
               <CardDescription>
-                Showing {complaints.length} records. Filter by AI-predicted
-                category, priority, potential duplicates, or status.
+                {queueTab === "resolved"
+                  ? `Showing ${complaints.length} completed complaints that have been resolved by municipal crews.`
+                  : `Showing ${complaints.length} records. Filter by AI-predicted category, priority, potential duplicates, or status.`}
               </CardDescription>
             </div>
 
-            {(searchQuery ||
-              statusFilter !== "All" ||
-              priorityFilter !== "All" ||
-              aiCategoryFilter !== "All" ||
-              duplicateFilter !== "all") && (
-              <Button variant="outline" size="sm" onClick={clearFilters}>
-                Reset All Filters
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <Tabs
+                value={queueTab}
+                onValueChange={(val) => setQueueTab(val as "all" | "resolved")}
+              >
+                <TabsList aria-label="Complaint queue views">
+                  <TabsTrigger value="all" className="gap-2">
+                    <span>All Complaints</span>
+                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-[#0b1f3a]">
+                      {totalComplaints}
+                    </span>
+                  </TabsTrigger>
+                  <TabsTrigger value="resolved" className="gap-2">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    <span>Completed / Resolved</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                      {resolvedComplaints}
+                    </span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              {(searchQuery ||
+                statusFilter !== "All" ||
+                priorityFilter !== "All" ||
+                aiCategoryFilter !== "All" ||
+                duplicateFilter !== "all") && (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  Reset All Filters
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -600,7 +629,8 @@ export function AdminDashboard() {
             </Select>
 
             <Select
-              value={statusFilter}
+              value={effectiveStatusFilter}
+              disabled={queueTab === "resolved"}
               onValueChange={(val) =>
                 setStatusFilter(val as "All" | ComplaintStatus)
               }
