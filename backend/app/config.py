@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     @property
     def database_url_resolved(self) -> str:
         url = self.DATABASE_URL.strip()
+        if url.startswith("DATABASE_URL="):
+            url = url.removeprefix("DATABASE_URL=").strip()
+        if len(url) >= 2 and url[0] == url[-1] and url[0] in ("'", '"'):
+            url = url[1:-1].strip()
+        if not url:
+            return f"sqlite:///{(BASE_DIR / 'manacity.db').as_posix()}"
         if url.startswith("sqlite:///./"):
             rel_path = url.removeprefix("sqlite:///./")
             return f"sqlite:///{(BASE_DIR / rel_path).as_posix()}"

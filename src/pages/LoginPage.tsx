@@ -8,8 +8,11 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  LocateFixed,
   Lock,
   MailCheck,
+  MapPin,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -29,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { LOCALITIES } from "@/data/mockComplaints";
+import { detectCurrentLocation, type DetectedLocation } from "@/lib/geolocation";
 import { ApiError } from "@/services/apiClient";
 import {
   requestAdminForgotPasswordOtp,
@@ -74,6 +78,17 @@ export function LoginPage() {
   const [regName, setRegName] = React.useState("");
   const [regEmail, setRegEmail] = React.useState("");
   const [regLocality, setRegLocality] = React.useState("");
+  const [regLocalityEdited, setRegLocalityEdited] = React.useState(false);
+  const regLocalityEditedRef = React.useRef(false);
+  const [loginLocationStatus, setLoginLocationStatus] = React.useState<
+    "detecting" | "detected" | "error"
+  >("detecting");
+  const [loginLocation, setLoginLocation] = React.useState<DetectedLocation | null>(
+    null
+  );
+  const [loginLocationError, setLoginLocationError] = React.useState<string | null>(
+    null
+  );
   const [regPassword, setRegPassword] = React.useState("");
   const [regConfirmPassword, setRegConfirmPassword] = React.useState("");
   const [showRegPassword, setShowRegPassword] = React.useState(false);
@@ -107,6 +122,64 @@ export function LoginPage() {
   const [forgotPassword, setForgotPassword] = React.useState("");
   const [forgotConfirmPassword, setForgotConfirmPassword] = React.useState("");
   const [showForgotPassword, setShowForgotPassword] = React.useState(false);
+
+  const applyLoginLocation = React.useCallback(
+    (result: DetectedLocation, forceOverwrite: boolean) => {
+      setLoginLocation(result);
+      setLoginLocationStatus("detected");
+      setLoginLocationError(null);
+      if ((forceOverwrite || !regLocalityEditedRef.current) && result.locality) {
+        setRegLocality(result.locality);
+        setRegLocalityEdited(false);
+        regLocalityEditedRef.current = false;
+      }
+      try {
+        window.sessionStorage.setItem(
+          "manacity-ai.last-location",
+          JSON.stringify(result)
+        );
+      } catch {
+        // Ignore storage failures
+      }
+    },
+    []
+  );
+
+  const handleRefreshLoginLocation = React.useCallback(async () => {
+    setLoginLocationStatus("detecting");
+    setLoginLocationError(null);
+    try {
+      const result = await detectCurrentLocation();
+      applyLoginLocation(result, true);
+    } catch (err) {
+      setLoginLocationStatus("error");
+      setLoginLocationError(
+        err instanceof Error ? err.message : "Unable to detect location."
+      );
+    }
+  }, [applyLoginLocation]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    detectCurrentLocation()
+      .then((result) => {
+        if (!cancelled) {
+          applyLoginLocation(result, false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoginLocationStatus("error");
+          setLoginLocationError(
+            err instanceof Error ? err.message : "Unable to detect location."
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [applyLoginLocation]);
 
   if (isAuthenticated && user && !redirectParam && !stateFrom) {
     return (
@@ -465,7 +538,45 @@ export function LoginPage() {
             </div>
           </CardHeader>
 
-          <CardContent className="flex-1 pt-6">
+          <CardContent className="flex-1 pt-6 space-y-4">
+            <div
+              aria-live="polite"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            >
+              {loginLocationStatus === "detecting" && (
+                <div className="flex items-center gap-2 text-[#1d4ed8] font-medium">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+                  <span>Tracking your current location...</span>
+                </div>
+              )}
+              {loginLocationStatus === "detected" && loginLocation && (
+                <div className="flex min-w-0 flex-1 items-center gap-2 text-emerald-800">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <span className="truncate font-medium">
+                    Location: <strong>{loginLocation.locality || "Detected"}</strong>
+                    {loginLocation.landmark ? ` — ${loginLocation.landmark}` : ""}
+                  </span>
+                </div>
+              )}
+              {loginLocationStatus === "error" && (
+                <div className="flex min-w-0 flex-1 items-center gap-2 text-amber-800">
+                  <LocateFixed className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span className="truncate">
+                    {loginLocationError || "Location unavailable — enter manually if registering."}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleRefreshLoginLocation()}
+                disabled={loginLocationStatus === "detecting"}
+                className="inline-flex items-center gap-1 font-semibold text-[#1d4ed8] hover:underline disabled:opacity-50"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Refresh</span>
+              </button>
+            </div>
+
             <Tabs
               value={citizenTab}
               onValueChange={(v) => setCitizenTab(v as "signin" | "register")}
@@ -604,13 +715,25 @@ export function LoginPage() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="reg-locality">Neighborhood (Optional)</Label>
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="reg-locality">Neighborhood (Optional)</Label>
+                        {loginLocation?.locality && (
+                          <span className="text-[10px] font-semibold text-emerald-700">
+                            {regLocalityEdited ? "Edited" : "Auto-detected"}
+                          </span>
+                        )}
+                      </div>
                       <Input
                         id="reg-locality"
                         name="locality"
+                        autoComplete="address-level2"
                         list="login-localities"
                         value={regLocality}
-                        onChange={(e) => setRegLocality(e.target.value)}
+                        onChange={(e) => {
+                          setRegLocality(e.target.value);
+                          setRegLocalityEdited(true);
+                          regLocalityEditedRef.current = true;
+                        }}
                         placeholder="e.g., Madhapur"
                       />
                       <datalist id="login-localities">
