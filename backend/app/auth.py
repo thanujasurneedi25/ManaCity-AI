@@ -1,4 +1,7 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import secrets
 from typing import Any
 
 import jwt
@@ -15,6 +18,24 @@ def hash_password(plain_password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hasher.verify(plain_password, hashed_password)
+
+
+def generate_otp_code(length: int = 6) -> str:
+    return f"{secrets.randbelow(10**length):0{length}d}"
+
+
+def hash_otp_code(email: str, purpose: str, otp_code: str) -> str:
+    payload = f"{email.strip().lower()}:{purpose}:{otp_code.strip()}".encode("utf-8")
+    return hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        payload,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def verify_otp_code(email: str, purpose: str, otp_code: str, stored_hash: str) -> bool:
+    expected = hash_otp_code(email, purpose, otp_code)
+    return hmac.compare_digest(expected, stored_hash)
 
 
 def create_access_token(

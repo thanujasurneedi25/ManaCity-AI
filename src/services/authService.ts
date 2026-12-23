@@ -1,9 +1,13 @@
 import { apiRequest } from "@/services/apiClient";
 import type {
+  AdminOtpVerifyPasswordInput,
+  AdminPasswordResetResult,
+  AdminSetupOtpInput,
   AuthSession,
   AuthUser,
   CitizenRegisterInput,
   LoginCredentials,
+  OtpDispatchResult,
 } from "@/types/auth";
 
 const SESSION_STORAGE_KEY = "manacity-ai.auth-session.v2";
@@ -24,6 +28,19 @@ interface BackendTokenDto {
   user: BackendUserDto;
 }
 
+interface BackendOtpDispatchDto {
+  message: string;
+  email: string;
+  expires_in_minutes: number;
+  delivery_mode: "email" | "demo";
+  demo_otp?: string | null;
+}
+
+interface BackendAdminPasswordResetDto {
+  message: string;
+  email: string;
+}
+
 function mapUser(dto: BackendUserDto): AuthUser {
   return {
     id: dto.id,
@@ -41,6 +58,16 @@ function mapSession(dto: BackendTokenDto): AuthSession {
     tokenType: dto.token_type,
     expiresAt: dto.expires_at,
     user: mapUser(dto.user),
+  };
+}
+
+function mapOtpDispatch(dto: BackendOtpDispatchDto): OtpDispatchResult {
+  return {
+    message: dto.message,
+    email: dto.email,
+    expiresInMinutes: dto.expires_in_minutes,
+    deliveryMode: dto.delivery_mode,
+    demoOtp: dto.demo_otp ?? null,
   };
 }
 
@@ -124,6 +151,74 @@ export async function loginAdmin(
   const session = mapSession(dto);
   saveStoredSession(session);
   return session;
+}
+
+export async function requestAdminSetupOtp(
+  input: AdminSetupOtpInput
+): Promise<OtpDispatchResult> {
+  const dto = await apiRequest<BackendOtpDispatchDto>(
+    "/api/auth/admin/setup/request-otp",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        full_name: input.fullName.trim(),
+        email: input.email.trim().toLowerCase(),
+      }),
+    }
+  );
+  return mapOtpDispatch(dto);
+}
+
+export async function verifyAdminSetupOtp(
+  input: AdminOtpVerifyPasswordInput
+): Promise<AuthSession> {
+  const dto = await apiRequest<BackendTokenDto>(
+    "/api/auth/admin/setup/verify",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        email: input.email.trim().toLowerCase(),
+        otp_code: input.otpCode.trim(),
+        password: input.password,
+        confirm_password: input.confirmPassword,
+      }),
+    }
+  );
+  const session = mapSession(dto);
+  saveStoredSession(session);
+  return session;
+}
+
+export async function requestAdminForgotPasswordOtp(
+  email: string
+): Promise<OtpDispatchResult> {
+  const dto = await apiRequest<BackendOtpDispatchDto>(
+    "/api/auth/admin/forgot-password/request-otp",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+      }),
+    }
+  );
+  return mapOtpDispatch(dto);
+}
+
+export async function verifyAdminForgotPasswordOtp(
+  input: AdminOtpVerifyPasswordInput
+): Promise<AdminPasswordResetResult> {
+  return apiRequest<BackendAdminPasswordResetDto>(
+    "/api/auth/admin/forgot-password/verify",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        email: input.email.trim().toLowerCase(),
+        otp_code: input.otpCode.trim(),
+        password: input.password,
+        confirm_password: input.confirmPassword,
+      }),
+    }
+  );
 }
 
 export async function fetchCurrentUser(accessToken: string): Promise<AuthUser> {

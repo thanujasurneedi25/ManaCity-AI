@@ -75,13 +75,13 @@ Manacity AI/
       routes/                 # authentication.py, complaints.py, admin.py, ai.py
       uploads/                # Uploaded citizen evidence images
       main.py                 # FastAPI app, CORS, exception handlers, static mount
-      models.py               # User, Complaint, ComplaintHistory ORM tables
-      database.py             # SQLite engine & safe schema migration helper
+      models.py               # User, Complaint, ComplaintHistory, AdminOTPCode ORM tables
+      database.py             # PostgreSQL / SQLite engine & safe schema migration helper
+      email_service.py        # Admin Email OTP delivery (SMTP + prototype fallback)
       schemas.py              # Pydantic request/response contracts
-      auth.py                 # Argon2 hashing & JWT token utilities
+      auth.py                 # Argon2 hashing, OTP HMAC, & JWT token utilities
       dependencies.py         # get_current_user, require_citizen, require_admin
     tests/                    # pytest suites (test_api.py & test_ai_engine.py)
-    init_admin.py             # Secure CLI script to create/update the Admin user
     seed_demo.py              # Idempotent demo seeder (--clear to remove demo rows)
     requirements.txt
     .env.example
@@ -120,12 +120,8 @@ Manacity AI/
    ```powershell
    Copy-Item .env.example .env
    ```
-   Edit `backend/.env` to set a strong `SECRET_KEY` and administrator initialization details.
-4. **Initialize SQLite and create the Administrator account**:
-   ```powershell
-   .\.venv\Scripts\python.exe init_admin.py
-   ```
-5. *(Optional for demo)* **Seed realistic demonstration complaints**:
+   Edit `backend/.env` to set a strong `SECRET_KEY`, your PostgreSQL `DATABASE_URL` (or keep local SQLite for dev), and optional SMTP settings for live Admin Email OTP delivery.
+4. *(Optional for demo)* **Seed realistic demonstration complaints**:
    ```powershell
    .\.venv\Scripts\python.exe seed_demo.py
    ```
@@ -164,6 +160,10 @@ From `backend/`:
 | `/api/health` | `GET` | Public | Backend health check |
 | `/api/auth/register` | `POST` | Public | Register a new citizen account (`role="citizen"` forced) |
 | `/api/auth/login` | `POST` | Public | Citizen or Admin login with portal role verification |
+| `/api/auth/admin/setup/request-otp` | `POST` | Public | Send 6-digit verification OTP for first-time Admin setup |
+| `/api/auth/admin/setup/verify` | `POST` | Public | Verify Admin setup OTP, set password, and issue Admin JWT |
+| `/api/auth/admin/forgot-password/request-otp` | `POST` | Public | Send 6-digit OTP to reset a forgotten Admin password |
+| `/api/auth/admin/forgot-password/verify` | `POST` | Public | Verify reset OTP and update Admin password |
 | `/api/auth/me` | `GET` | Authenticated | Fetch current user profile |
 | `/api/ai/analyze` | `POST` | Authenticated | Preview AI category, priority, and duplicate matches |
 | `/api/complaints` | `POST` | Citizen | Submit complaint + optional image upload (`multipart/form-data`) |

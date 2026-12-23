@@ -1,14 +1,16 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import Base, engine, ensure_ai_schema_columns
+from app.database import Base, engine, ensure_ai_schema_columns, get_db
 from app.routes import admin, ai, authentication, complaints
 
 logger = logging.getLogger("manacity.api")
@@ -59,5 +61,11 @@ app.include_router(ai.router)
 
 
 @app.get("/api/health", tags=["Health"])
-def health_check():
-    return {"status": "ok", "service": "manacity-ai-backend"}
+def health_check(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {
+        "status": "ok",
+        "service": "manacity-ai-backend",
+        "database": settings.database_backend,
+        "database_connected": True,
+    }

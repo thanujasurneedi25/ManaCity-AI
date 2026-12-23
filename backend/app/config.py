@@ -14,9 +14,18 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = str(BASE_DIR / "app" / "uploads")
     MAX_UPLOAD_SIZE_MB: int = 5
 
-    ADMIN_INIT_NAME: str = ""
-    ADMIN_INIT_EMAIL: str = ""
-    ADMIN_INIT_PASSWORD: str = ""
+    # Admin Email OTP Configuration
+    ADMIN_ALLOWED_EMAILS: str = ""
+    OTP_EXPIRE_MINUTES: int = 10
+    OTP_DEMO_FALLBACK: bool = True
+
+    # Optional SMTP Configuration for Real Email OTP Delivery
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_USE_TLS: bool = True
 
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
@@ -30,10 +39,42 @@ class Settings(BaseSettings):
 
     @property
     def database_url_resolved(self) -> str:
-        if self.DATABASE_URL.startswith("sqlite:///./"):
-            rel_path = self.DATABASE_URL.removeprefix("sqlite:///./")
+        url = self.DATABASE_URL.strip()
+        if url.startswith("sqlite:///./"):
+            rel_path = url.removeprefix("sqlite:///./")
             return f"sqlite:///{(BASE_DIR / rel_path).as_posix()}"
-        return self.DATABASE_URL
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url.removeprefix("postgres://")
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url.removeprefix("postgresql://")
+        return url
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url_resolved.startswith("sqlite")
+
+    @property
+    def database_backend(self) -> str:
+        if self.is_sqlite:
+            return "sqlite"
+        if "postgresql" in self.database_url_resolved:
+            return "postgresql"
+        return "other"
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(
+            self.SMTP_HOST.strip()
+            and (self.SMTP_FROM_EMAIL.strip() or self.SMTP_USER.strip())
+        )
+
+    @property
+    def allowed_admin_patterns(self) -> list[str]:
+        return [
+            pattern.strip().lower()
+            for pattern in self.ADMIN_ALLOWED_EMAILS.split(",")
+            if pattern.strip()
+        ]
 
     @property
     def max_upload_bytes(self) -> int:

@@ -1,12 +1,15 @@
 import * as React from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Building2,
+  CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
+  MailCheck,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -27,10 +30,25 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { LOCALITIES } from "@/data/mockComplaints";
 import { ApiError } from "@/services/apiClient";
+import {
+  requestAdminForgotPasswordOtp,
+  requestAdminSetupOtp,
+  verifyAdminForgotPasswordOtp,
+} from "@/services/authService";
+import type { OtpDispatchResult } from "@/types/auth";
+
+type AdminPortalMode = "signin" | "setup" | "forgot";
 
 export function LoginPage() {
-  const { user, isAuthenticated, loginCitizen, registerCitizen, loginAdmin, logout } =
-    useAuth();
+  const {
+    user,
+    isAuthenticated,
+    loginCitizen,
+    registerCitizen,
+    loginAdmin,
+    completeAdminSetup,
+    logout,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -62,12 +80,33 @@ export function LoginPage() {
   const [regError, setRegError] = React.useState<string | null>(null);
   const [regBusy, setRegBusy] = React.useState(false);
 
-  // Admin Sign In state
+  // Admin Portal state
+  const [adminMode, setAdminMode] = React.useState<AdminPortalMode>("signin");
   const [admEmail, setAdmEmail] = React.useState("");
   const [admPassword, setAdmPassword] = React.useState("");
   const [showAdmPassword, setShowAdmPassword] = React.useState(false);
   const [admError, setAdmError] = React.useState<string | null>(null);
+  const [admSuccess, setAdmSuccess] = React.useState<string | null>(null);
   const [admBusy, setAdmBusy] = React.useState(false);
+
+  // First-time Admin OTP Setup state
+  const [setupName, setSetupName] = React.useState("");
+  const [setupEmail, setSetupEmail] = React.useState("");
+  const [setupOtpInfo, setSetupOtpInfo] =
+    React.useState<OtpDispatchResult | null>(null);
+  const [setupOtpCode, setSetupOtpCode] = React.useState("");
+  const [setupPassword, setSetupPassword] = React.useState("");
+  const [setupConfirmPassword, setSetupConfirmPassword] = React.useState("");
+  const [showSetupPassword, setShowSetupPassword] = React.useState(false);
+
+  // Admin Forgot Password OTP state
+  const [forgotEmail, setForgotEmail] = React.useState("");
+  const [forgotOtpInfo, setForgotOtpInfo] =
+    React.useState<OtpDispatchResult | null>(null);
+  const [forgotOtpCode, setForgotOtpCode] = React.useState("");
+  const [forgotPassword, setForgotPassword] = React.useState("");
+  const [forgotConfirmPassword, setForgotConfirmPassword] = React.useState("");
+  const [showForgotPassword, setShowForgotPassword] = React.useState(false);
 
   if (isAuthenticated && user && !redirectParam && !stateFrom) {
     return (
@@ -96,6 +135,20 @@ export function LoginPage() {
       return candidate;
     }
     return "/admin";
+  };
+
+  const switchAdminMode = (nextMode: AdminPortalMode) => {
+    setAdmError(null);
+    if (nextMode !== "signin") {
+      setAdmSuccess(null);
+    }
+    if (nextMode === "forgot" && !forgotEmail && admEmail.trim()) {
+      setForgotEmail(admEmail.trim());
+    }
+    if (nextMode === "setup" && !setupEmail && admEmail.trim()) {
+      setSetupEmail(admEmail.trim());
+    }
+    setAdminMode(nextMode);
   };
 
   const handleCitizenSignIn = async (e: React.FormEvent) => {
@@ -164,6 +217,7 @@ export function LoginPage() {
   const handleAdminSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdmError(null);
+    setAdmSuccess(null);
     if (!admEmail.trim() || !admPassword) {
       setAdmError("Please enter your administrator email and password.");
       return;
@@ -182,6 +236,163 @@ export function LoginPage() {
       setAdmBusy(false);
     }
   };
+
+  const handleRequestSetupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdmError(null);
+    if (setupName.trim().length < 2) {
+      setAdmError("Enter your full name (at least 2 characters).");
+      return;
+    }
+    if (!setupEmail.trim().includes("@")) {
+      setAdmError("Enter a valid administrator email address.");
+      return;
+    }
+    setAdmBusy(true);
+    try {
+      const result = await requestAdminSetupOtp({
+        fullName: setupName,
+        email: setupEmail,
+      });
+      setSetupOtpInfo(result);
+      setSetupOtpCode("");
+    } catch (err) {
+      setAdmError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to send verification OTP."
+      );
+    } finally {
+      setAdmBusy(false);
+    }
+  };
+
+  const handleVerifySetupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdmError(null);
+    const cleanedOtp = setupOtpCode.trim();
+    if (!/^\d{6}$/.test(cleanedOtp)) {
+      setAdmError("Enter the 6-digit verification OTP sent to your email.");
+      return;
+    }
+    if (setupPassword.length < 8) {
+      setAdmError("Administrator password must be at least 8 characters.");
+      return;
+    }
+    if (setupPassword !== setupConfirmPassword) {
+      setAdmError("Password and confirmation password do not match.");
+      return;
+    }
+    setAdmBusy(true);
+    try {
+      await completeAdminSetup({
+        email: setupEmail,
+        otpCode: cleanedOtp,
+        password: setupPassword,
+        confirmPassword: setupConfirmPassword,
+      });
+      navigate(getAdminDestination(), { replace: true });
+    } catch (err) {
+      setAdmError(
+        err instanceof ApiError
+          ? err.message
+          : "OTP verification failed. Please check your code."
+      );
+    } finally {
+      setAdmBusy(false);
+    }
+  };
+
+  const handleRequestForgotOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdmError(null);
+    if (!forgotEmail.trim().includes("@")) {
+      setAdmError("Enter your registered administrator email address.");
+      return;
+    }
+    setAdmBusy(true);
+    try {
+      const result = await requestAdminForgotPasswordOtp(forgotEmail);
+      setForgotOtpInfo(result);
+      setForgotOtpCode("");
+    } catch (err) {
+      setAdmError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to send password reset OTP."
+      );
+    } finally {
+      setAdmBusy(false);
+    }
+  };
+
+  const handleVerifyForgotOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdmError(null);
+    const cleanedOtp = forgotOtpCode.trim();
+    if (!/^\d{6}$/.test(cleanedOtp)) {
+      setAdmError("Enter the 6-digit reset OTP sent to your email.");
+      return;
+    }
+    if (forgotPassword.length < 8) {
+      setAdmError("New password must be at least 8 characters.");
+      return;
+    }
+    if (forgotPassword !== forgotConfirmPassword) {
+      setAdmError("New password and confirmation password do not match.");
+      return;
+    }
+    setAdmBusy(true);
+    try {
+      const res = await verifyAdminForgotPasswordOtp({
+        email: forgotEmail,
+        otpCode: cleanedOtp,
+        password: forgotPassword,
+        confirmPassword: forgotConfirmPassword,
+      });
+      setAdmEmail(res.email);
+      setAdmPassword("");
+      setForgotOtpInfo(null);
+      setForgotOtpCode("");
+      setForgotPassword("");
+      setForgotConfirmPassword("");
+      setAdmSuccess(res.message);
+      setAdminMode("signin");
+    } catch (err) {
+      setAdmError(
+        err instanceof ApiError
+          ? err.message
+          : "Password reset failed. Please verify the OTP."
+      );
+    } finally {
+      setAdmBusy(false);
+    }
+  };
+
+  const renderOtpNotice = (info: OtpDispatchResult) => (
+    <div
+      role="status"
+      className="space-y-2 rounded-xl border border-sky-400/40 bg-sky-950/50 px-3.5 py-3 text-xs text-sky-100"
+    >
+      <div className="flex items-start gap-2">
+        <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" aria-hidden="true" />
+        <div>
+          <p className="font-semibold text-white">{info.message}</p>
+          <p className="mt-0.5 text-sky-200/80">
+            Valid for {info.expiresInMinutes} minutes.
+          </p>
+        </div>
+      </div>
+      {info.deliveryMode === "demo" && info.demoOtp && (
+        <div className="flex items-center justify-between rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-amber-100">
+          <span className="font-medium">Prototype OTP (no SMTP configured):</span>
+          <span className="font-mono text-sm font-bold tracking-widest text-amber-200">
+            {info.demoOtp}
+          </span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 space-y-8">
@@ -274,6 +485,8 @@ export function LoginPage() {
                       name="email"
                       type="email"
                       autoComplete="username"
+                      spellCheck={false}
+                      enterKeyHint="next"
                       required
                       value={citEmail}
                       onChange={(e) => setCitEmail(e.target.value)}
@@ -289,6 +502,7 @@ export function LoginPage() {
                         name="password"
                         type={showCitPassword ? "text" : "password"}
                         autoComplete="current-password"
+                        enterKeyHint="done"
                         required
                         value={citPassword}
                         onChange={(e) => setCitPassword(e.target.value)}
@@ -382,6 +596,7 @@ export function LoginPage() {
                         name="email"
                         type="email"
                         autoComplete="email"
+                        spellCheck={false}
                         required
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
@@ -493,7 +708,7 @@ export function LoginPage() {
           </CardContent>
         </Card>
 
-        {/* Option 2: Admin Login */}
+        {/* Option 2: Admin Portal (Sign In, First-Time OTP Setup, Forgot Password) */}
         <Card
           className={`flex flex-col border-2 bg-[#061326] text-white transition-shadow ${
             roleHint === "admin"
@@ -508,9 +723,9 @@ export function LoginPage() {
                   <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <CardTitle className="text-white">Admin Login</CardTitle>
+                  <CardTitle className="text-white">Admin Portal</CardTitle>
                   <CardDescription className="text-blue-200">
-                    Authorized municipal operations &amp; analytics access
+                    Email OTP verification for first-time setup &amp; password reset
                   </CardDescription>
                 </div>
               </div>
@@ -520,99 +735,612 @@ export function LoginPage() {
             </div>
           </CardHeader>
 
-          <CardContent className="flex flex-1 flex-col justify-between gap-6 pt-6">
-            <form onSubmit={handleAdminSignIn} noValidate className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="adm-email" className="text-blue-100">
-                  Administrator Email
-                </Label>
-                <Input
-                  id="adm-email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  value={admEmail}
-                  onChange={(e) => setAdmEmail(e.target.value)}
-                  placeholder="Enter municipal officer email"
-                  className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="adm-password" className="text-blue-100">
-                  Administrator Password
-                </Label>
-                <div className="relative">
-                  <Input
-                    id="adm-password"
-                    name="password"
-                    type={showAdmPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    required
-                    value={admPassword}
-                    onChange={(e) => setAdmPassword(e.target.value)}
-                    placeholder="Enter officer password"
-                    className="border-white/20 bg-white/10 pr-11 text-white placeholder:text-blue-200/50 focus:border-sky-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowAdmPassword((p) => !p)}
-                    aria-pressed={showAdmPassword}
-                    aria-label={
-                      showAdmPassword ? "Hide password" : "Show password"
-                    }
-                    className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-9 items-center justify-center rounded-lg text-blue-200 hover:bg-white/10 cursor-pointer"
-                  >
-                    {showAdmPassword ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {admError && (
-                <p
-                  role="alert"
-                  className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-200"
+          <CardContent className="flex flex-1 flex-col justify-between gap-5 pt-6">
+            <div className="space-y-5">
+              {/* Mode Switcher: Sign In vs First-Time OTP Setup */}
+              <div
+                role="tablist"
+                aria-label="Admin authentication mode"
+                className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#0b1f3a] p-1 border border-white/10"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={adminMode === "signin" || adminMode === "forgot"}
+                  onClick={() => switchAdminMode("signin")}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    adminMode === "signin" || adminMode === "forgot"
+                      ? "bg-[#2563eb] text-white shadow-sm"
+                      : "text-blue-200 hover:text-white hover:bg-white/5"
+                  }`}
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{admError}</span>
-                </p>
+                  Admin Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={adminMode === "setup"}
+                  onClick={() => switchAdminMode("setup")}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    adminMode === "setup"
+                      ? "bg-[#2563eb] text-white shadow-sm"
+                      : "text-blue-200 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  First-Time OTP Setup
+                </button>
+              </div>
+
+              {/* Mode 1: Returning Admin Sign In (Email + Password) */}
+              {adminMode === "signin" && (
+                <div className="space-y-4">
+                  {admSuccess && (
+                    <p
+                      role="status"
+                      className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-950/60 px-3.5 py-2.5 text-xs font-semibold text-emerald-200"
+                    >
+                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{admSuccess}</span>
+                    </p>
+                  )}
+
+                  <form onSubmit={handleAdminSignIn} noValidate className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="adm-email" className="text-blue-100">
+                        Administrator Email
+                      </Label>
+                      <Input
+                        id="adm-email"
+                        name="email"
+                        type="email"
+                        autoComplete="username"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        required
+                        value={admEmail}
+                        onChange={(e) => setAdmEmail(e.target.value)}
+                        placeholder="officer@municipality.gov"
+                        className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="adm-password" className="text-blue-100">
+                        Administrator Password
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          id="adm-password"
+                          name="password"
+                          type={showAdmPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          enterKeyHint="done"
+                          required
+                          value={admPassword}
+                          onChange={(e) => setAdmPassword(e.target.value)}
+                          placeholder="Enter the password you set"
+                          className="border-white/20 bg-white/10 pr-11 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAdmPassword((p) => !p)}
+                          aria-pressed={showAdmPassword}
+                          aria-label={
+                            showAdmPassword ? "Hide password" : "Show password"
+                          }
+                          className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-9 items-center justify-center rounded-lg text-blue-200 hover:bg-white/10 cursor-pointer"
+                        >
+                          {showAdmPassword ? (
+                            <EyeOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {admError && (
+                      <p
+                        role="alert"
+                        className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-200"
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{admError}</span>
+                      </p>
+                    )}
+
+                    <Button
+                      type="submit"
+                      size="lg"
+                      disabled={admBusy}
+                      className="w-full bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                    >
+                      {admBusy ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          <span>Verifying Officer...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Sign In to Admin Console</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </Button>
+                  </form>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => switchAdminMode("forgot")}
+                      className="inline-flex items-center gap-1.5 font-semibold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Forgot password?</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchAdminMode("setup")}
+                      className="font-semibold text-blue-200 hover:text-white hover:underline cursor-pointer"
+                    >
+                      First-time login? Verify OTP
+                    </button>
+                  </div>
+                </div>
               )}
 
-              <Button
-                type="submit"
-                size="lg"
-                disabled={admBusy}
-                className="w-full bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
-              >
-                {admBusy ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>Verifying Officer...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Sign In to Admin Console</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </>
-                )}
-              </Button>
-            </form>
+              {/* Mode 2: First-Time Admin OTP Setup */}
+              {adminMode === "setup" && (
+                <div className="space-y-4">
+                  {!setupOtpInfo ? (
+                    <form onSubmit={handleRequestSetupOtp} noValidate className="space-y-4">
+                      <p className="text-xs text-blue-200/90">
+                        First-time admin login requires email OTP verification. Enter
+                        your details to receive a 6-digit OTP and set your password.
+                      </p>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="adm-setup-name" className="text-blue-100">
+                          Officer Full Name
+                        </Label>
+                        <Input
+                          id="adm-setup-name"
+                          name="fullName"
+                          type="text"
+                          autoComplete="name"
+                          enterKeyHint="next"
+                          required
+                          value={setupName}
+                          onChange={(e) => setSetupName(e.target.value)}
+                          placeholder="e.g., R. Vikram (Commissioner)"
+                          className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="adm-setup-email" className="text-blue-100">
+                          Administrator Email
+                        </Label>
+                        <Input
+                          id="adm-setup-email"
+                          name="email"
+                          type="email"
+                          autoComplete="username"
+                          spellCheck={false}
+                          enterKeyHint="done"
+                          required
+                          value={setupEmail}
+                          onChange={(e) => setSetupEmail(e.target.value)}
+                          placeholder="officer@municipality.gov"
+                          className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                        />
+                      </div>
+
+                      {admError && (
+                        <p
+                          role="alert"
+                          className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-200"
+                        >
+                          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{admError}</span>
+                        </p>
+                      )}
+
+                      <Button
+                        type="submit"
+                        size="lg"
+                        disabled={admBusy}
+                        className="w-full bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                      >
+                        {admBusy ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            <span>Sending OTP...</span>
+                          </>
+                        ) : (
+                          <>
+                            <MailCheck className="h-4 w-4" aria-hidden="true" />
+                            <span>Send Verification OTP</span>
+                          </>
+                        )}
+                      </Button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleVerifySetupOtp} noValidate className="space-y-4">
+                      {renderOtpNotice(setupOtpInfo)}
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="adm-setup-otp" className="text-blue-100">
+                          6-Digit Email OTP
+                        </Label>
+                        <Input
+                          id="adm-setup-otp"
+                          name="otpCode"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="\d{6}"
+                          maxLength={6}
+                          spellCheck={false}
+                          enterKeyHint="next"
+                          required
+                          value={setupOtpCode}
+                          onChange={(e) =>
+                            setSetupOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                          }
+                          placeholder="Enter 6-digit OTP"
+                          className="border-white/20 bg-white/10 font-mono tracking-widest text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="adm-setup-password" className="text-blue-100">
+                            Set Password
+                          </Label>
+                          <div className="relative">
+                            <Input
+                              id="adm-setup-password"
+                              name="password"
+                              type={showSetupPassword ? "text" : "password"}
+                              autoComplete="new-password"
+                              minLength={8}
+                              enterKeyHint="next"
+                              required
+                              value={setupPassword}
+                              onChange={(e) => setSetupPassword(e.target.value)}
+                              placeholder="Min 8 characters"
+                              className="border-white/20 bg-white/10 pr-11 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowSetupPassword((p) => !p)}
+                              aria-pressed={showSetupPassword}
+                              aria-label={
+                                showSetupPassword ? "Hide password" : "Show password"
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-9 items-center justify-center rounded-lg text-blue-200 hover:bg-white/10 cursor-pointer"
+                            >
+                              {showSetupPassword ? (
+                                <EyeOff className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <Eye className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="adm-setup-confirm-password"
+                            className="text-blue-100"
+                          >
+                            Confirm Password
+                          </Label>
+                          <Input
+                            id="adm-setup-confirm-password"
+                            name="confirmPassword"
+                            type={showSetupPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            minLength={8}
+                            enterKeyHint="done"
+                            required
+                            value={setupConfirmPassword}
+                            onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                            placeholder="Re-enter password"
+                            className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                          />
+                        </div>
+                      </div>
+
+                      {admError && (
+                        <p
+                          role="alert"
+                          className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-200"
+                        >
+                          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{admError}</span>
+                        </p>
+                      )}
+
+                      <Button
+                        type="submit"
+                        size="lg"
+                        disabled={admBusy}
+                        className="w-full bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                      >
+                        {admBusy ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            <span>Verifying &amp; Setting Password...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Verify OTP &amp; Enter Admin Console</span>
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          </>
+                        )}
+                      </Button>
+
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSetupOtpInfo(null);
+                            setAdmError(null);
+                          }}
+                          className="text-blue-200 hover:text-white hover:underline cursor-pointer"
+                        >
+                          Change email
+                        </button>
+                        <button
+                          type="button"
+                          disabled={admBusy}
+                          onClick={(e) =>
+                            void handleRequestSetupOtp(e as unknown as React.FormEvent)
+                          }
+                          className="font-semibold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer disabled:opacity-50"
+                        >
+                          Resend OTP
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {/* Mode 3: Forgot Password via Email OTP */}
+              {adminMode === "forgot" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-sky-300" aria-hidden="true" />
+                      <span>Reset Administrator Password</span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => switchAdminMode("signin")}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Back to Sign In</span>
+                    </button>
+                  </div>
+
+                  {!forgotOtpInfo ? (
+                    <form onSubmit={handleRequestForgotOtp} noValidate className="space-y-4">
+                      <p className="text-xs text-blue-200/90">
+                        Enter your administrator email. We will send a 6-digit OTP so
+                        you can set a new password.
+                      </p>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="adm-forgot-email" className="text-blue-100">
+                          Registered Administrator Email
+                        </Label>
+                        <Input
+                          id="adm-forgot-email"
+                          name="email"
+                          type="email"
+                          autoComplete="username"
+                          spellCheck={false}
+                          enterKeyHint="done"
+                          required
+                          value={forgotEmail}
+                          onChange={(e) => setForgotEmail(e.target.value)}
+                          placeholder="officer@municipality.gov"
+                          className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                        />
+                      </div>
+
+                      {admError && (
+                        <p
+                          role="alert"
+                          className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-200"
+                        >
+                          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{admError}</span>
+                        </p>
+                      )}
+
+                      <Button
+                        type="submit"
+                        size="lg"
+                        disabled={admBusy}
+                        className="w-full bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                      >
+                        {admBusy ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            <span>Sending Reset OTP...</span>
+                          </>
+                        ) : (
+                          <>
+                            <MailCheck className="h-4 w-4" aria-hidden="true" />
+                            <span>Send Password Reset OTP</span>
+                          </>
+                        )}
+                      </Button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleVerifyForgotOtp} noValidate className="space-y-4">
+                      {renderOtpNotice(forgotOtpInfo)}
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="adm-forgot-otp" className="text-blue-100">
+                          6-Digit Reset OTP
+                        </Label>
+                        <Input
+                          id="adm-forgot-otp"
+                          name="otpCode"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="\d{6}"
+                          maxLength={6}
+                          spellCheck={false}
+                          enterKeyHint="next"
+                          required
+                          value={forgotOtpCode}
+                          onChange={(e) =>
+                            setForgotOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                          }
+                          placeholder="Enter 6-digit OTP"
+                          className="border-white/20 bg-white/10 font-mono tracking-widest text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="adm-forgot-password"
+                            className="text-blue-100"
+                          >
+                            New Password
+                          </Label>
+                          <div className="relative">
+                            <Input
+                              id="adm-forgot-password"
+                              name="password"
+                              type={showForgotPassword ? "text" : "password"}
+                              autoComplete="new-password"
+                              minLength={8}
+                              enterKeyHint="next"
+                              required
+                              value={forgotPassword}
+                              onChange={(e) => setForgotPassword(e.target.value)}
+                              placeholder="Min 8 characters"
+                              className="border-white/20 bg-white/10 pr-11 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowForgotPassword((p) => !p)}
+                              aria-pressed={showForgotPassword}
+                              aria-label={
+                                showForgotPassword ? "Hide password" : "Show password"
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-9 items-center justify-center rounded-lg text-blue-200 hover:bg-white/10 cursor-pointer"
+                            >
+                              {showForgotPassword ? (
+                                <EyeOff className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <Eye className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="adm-forgot-confirm-password"
+                            className="text-blue-100"
+                          >
+                            Confirm New Password
+                          </Label>
+                          <Input
+                            id="adm-forgot-confirm-password"
+                            name="confirmPassword"
+                            type={showForgotPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            minLength={8}
+                            enterKeyHint="done"
+                            required
+                            value={forgotConfirmPassword}
+                            onChange={(e) =>
+                              setForgotConfirmPassword(e.target.value)
+                            }
+                            placeholder="Re-enter new password"
+                            className="border-white/20 bg-white/10 text-white placeholder:text-blue-200/50 focus:border-sky-400"
+                          />
+                        </div>
+                      </div>
+
+                      {admError && (
+                        <p
+                          role="alert"
+                          className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-200"
+                        >
+                          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{admError}</span>
+                        </p>
+                      )}
+
+                      <Button
+                        type="submit"
+                        size="lg"
+                        disabled={admBusy}
+                        className="w-full bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+                      >
+                        {admBusy ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            <span>Updating Password...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Verify OTP &amp; Reset Password</span>
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          </>
+                        )}
+                      </Button>
+
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotOtpInfo(null);
+                            setAdmError(null);
+                          }}
+                          className="text-blue-200 hover:text-white hover:underline cursor-pointer"
+                        >
+                          Change email
+                        </button>
+                        <button
+                          type="button"
+                          disabled={admBusy}
+                          onClick={(e) =>
+                            void handleRequestForgotOtp(e as unknown as React.FormEvent)
+                          }
+                          className="font-semibold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer disabled:opacity-50"
+                        >
+                          Resend OTP
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="flex items-start gap-2.5 rounded-xl border border-blue-800/60 bg-[#0b1f3a]/80 p-4 text-xs text-blue-200/90">
-              <Building2
+              <ShieldCheck
                 className="mt-0.5 h-4 w-4 shrink-0 text-sky-400"
                 aria-hidden="true"
               />
               <span>
-                Administrator accounts cannot be created via public
-                registration. Officers are provisioned via the secure server-side
-                CLI (`python init_admin.py`) and verified by FastAPI JWT role
-                dependencies.
+                First-time administrators verify their email via a 6-digit OTP and
+                set a personal password. Returning officers sign in with email and
+                password, or reset access anytime via Forgot Password.
               </span>
             </div>
           </CardContent>

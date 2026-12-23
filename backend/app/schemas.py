@@ -69,6 +69,54 @@ class UserLoginRequest(BaseModel):
     portal: Literal["citizen", "admin"] | None = None
 
 
+class AdminSetupOTPRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=120)
+    email: EmailStr
+
+
+class AdminSetupVerifyRequest(BaseModel):
+    email: EmailStr
+    otp_code: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+    password: str = Field(..., min_length=8, max_length=128)
+    confirm_password: str = Field(..., min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def passwords_match(self):
+        if self.password != self.confirm_password:
+            raise ValueError("Password and confirmation password do not match.")
+        return self
+
+
+class AdminForgotPasswordOTPRequest(BaseModel):
+    email: EmailStr
+
+
+class AdminForgotPasswordVerifyRequest(BaseModel):
+    email: EmailStr
+    otp_code: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+    password: str = Field(..., min_length=8, max_length=128)
+    confirm_password: str = Field(..., min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def passwords_match(self):
+        if self.password != self.confirm_password:
+            raise ValueError("Password and confirmation password do not match.")
+        return self
+
+
+class OTPDispatchResponse(BaseModel):
+    message: str
+    email: EmailStr
+    expires_in_minutes: int
+    delivery_mode: Literal["email", "demo"]
+    demo_otp: str | None = None
+
+
+class AdminPasswordResetResponse(BaseModel):
+    message: str
+    email: EmailStr
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

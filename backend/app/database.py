@@ -1,21 +1,24 @@
-from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import settings
 
-connect_args = (
-    {"check_same_thread": False}
-    if settings.database_url_resolved.startswith("sqlite")
-    else {}
-)
+is_sqlite = settings.is_sqlite
 
-engine = create_engine(
-    settings.database_url_resolved,
-    connect_args=connect_args,
-    future=True,
-)
+engine_kwargs: dict = {
+    "future": True,
+}
 
-if settings.database_url_resolved.startswith("sqlite"):
+if is_sqlite:
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    # Keep managed cloud PostgreSQL connections healthy across idle periods.
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 300
+
+engine = create_engine(settings.database_url_resolved, **engine_kwargs)
+
+if is_sqlite:
 
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record):
@@ -31,34 +34,40 @@ class Base(DeclarativeBase):
     pass
 
 
-AI_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("ai_predicted_category", "VARCHAR(80)"),
-    ("ai_confidence", "FLOAT"),
-    ("ai_classification_reason", "TEXT"),
-    ("ai_suggested_priority", "VARCHAR(20)"),
-    ("ai_priority_reason", "TEXT"),
-    ("is_potential_duplicate", "BOOLEAN NOT NULL DEFAULT 0"),
-    ("duplicate_status", "VARCHAR(30) NOT NULL DEFAULT 'None'"),
-    ("similar_complaints_json", "TEXT"),
-    ("ai_processed_at", "DATETIME"),
-    ("admin_category_override", "BOOLEAN NOT NULL DEFAULT 0"),
-    ("admin_priority_override", "BOOLEAN NOT NULL DEFAULT 0"),
-    ("admin_duplicate_notes", "TEXT"),
-    ("is_demo_data", "BOOLEAN NOT NULL DEFAULT 0"),
-)
+def _ai_migration_columns(dialect_name: str) -> tuple[tuple[str, str], ...]:
+    is_pg = dialect_name.startswith("postgresql")
+    bool_false = "BOOLEAN NOT NULL DEFAULT FALSE" if is_pg else "BOOLEAN NOT NULL DEFAULT 0"
+    dt_type = "TIMESTAMP WITH TIME ZONE" if is_pg else "DATETIME"
+    return (
+        ("ai_predicted_category", "VARCHAR(80)"),
+        ("ai_confidence", "DOUBLE PRECISION" if is_pg else "FLOAT"),
+        ("ai_classification_reason", "TEXT"),
+        ("ai_suggested_priority", "VARCHAR(20)"),
+        ("ai_priority_reason", "TEXT"),
+        ("is_potential_duplicate", bool_false),
+        ("duplicate_status", "VARCHAR(30) NOT NULL DEFAULT 'None'"),
+        ("similar_complaints_json", "TEXT"),
+        ("ai_processed_at", dt_type),
+        ("admin_category_override", bool_false),
+        ("admin_priority_override", bool_false),
+        ("admin_duplicate_notes", "TEXT"),
+        ("is_demo_data", bool_false),
+    )
 
 
 def ensure_ai_schema_columns(target_engine: Engine = engine) -> None:
-    """Safely add Phase 3 AI columns to existing SQLite tables without dropping data."""
-    if not str(target_engine.url).startswith("sqlite"):
+    """Safely add Phase 3 AI columns to existing SQLite or PostgreSQL tables without dropping data."""
+    inspector = inspect(target_engine)
+    if not inspector.has_table("complaints"):
         return
 
+    existing_cols = {col["name"] for col in inspector.get_columns("complaints")}
+    if not existing_cols:
+        return
+
+    dialect_name = target_engine.dialect.name
     with target_engine.begin() as conn:
-        rows = conn.execute(text("PRAGMA table_info(complaints)")).fetchall()
-        existing_cols = {row[1] for row in rows}
-        if not existing_cols:
-            return
-        for col_name, col_def in AI_MIGRATION_COLUMNS:
+        for col_name, col_def in _ai_migration_columns(dialect_name):
             if col_name not in existing_cols:
                 conn.execute(
                     text(f"ALTER TABLE complaints ADD COLUMN {col_name} {col_def}")

@@ -1,19 +1,20 @@
-# ManaCity AI – Deployment Guide (Vercel + Render)
+# ManaCity AI – Deployment Guide (Vercel + Render + PostgreSQL)
 
-This guide explains how to deploy the **React + Vite** frontend to **Vercel** and the **Python + FastAPI** backend to **Render** without committing secrets or losing storage awareness.
+This guide explains how to deploy the **React + Vite** frontend to **Vercel**, deploy the **Python + FastAPI** backend to **Render**, and connect a persistent **PostgreSQL** database for citizen complaints and administrator accounts.
 
 ---
 
-## 1. Important Storage Persistence Notice
+## 1. Persistent Database & Storage Configuration
 
-ManaCity AI uses **SQLite** (`backend/manacity.db`) and **local filesystem uploads** (`backend/app/uploads/`) by default for local development and hackathon evaluation.
+ManaCity AI supports **PostgreSQL** (recommended for production via **Neon**, **Supabase**, or **Render PostgreSQL**) and falls back to **SQLite** (`backend/manacity.db`) for local development.
 
-- On **ephemeral hosting disks** (such as Render's free tier without a Persistent Disk), local SQLite files and uploaded images are **wiped whenever the container restarts, redeploys, or spins down**.
-- **Recommended options for persistent cloud deployments:**
-  1. **Render Persistent Disk**: Mount a persistent disk (e.g., `/var/data`) on the Render web service and set:
-     - `DATABASE_URL=sqlite:////var/data/manacity.db`
-     - `UPLOAD_DIR=/var/data/uploads`
-  2. **Production Upgrade Path**: Switch `DATABASE_URL` to a managed PostgreSQL instance and store uploaded evidence images in S3-compatible object storage (AWS S3 / Cloudflare R2).
+- On ephemeral hosting disks (such as Render's free tier without a persistent database), local SQLite files and local uploaded images reset on redeploy or spin-down.
+- **Connecting PostgreSQL (`DATABASE_URL`)**:
+  1. Copy your PostgreSQL connection string (e.g., `postgresql://USER:PASSWORD@HOST:5432/DBNAME?sslmode=require`).
+  2. Set `DATABASE_URL` to that URL in **Render → Environment** (or in `backend/.env` locally).
+  3. On startup, FastAPI automatically creates all tables (`users`, `complaints`, `complaint_history`, `admin_otp_codes`).
+  4. Verify connectivity at `GET /api/health` (returns `"database": "postgresql", "database_connected": true`).
+- **Uploaded Evidence Photos**: Attach a Render Persistent Disk mounted at `/var/data` (`UPLOAD_DIR=/var/data/uploads`) or use external object storage for production media persistence.
 
 ---
 
@@ -32,19 +33,28 @@ The repository includes a [`render.yaml`](../render.yaml) blueprint at the proje
    - `SECRET_KEY`: Generate a strong random secret (32+ bytes).
    - `ALGORITHM`: `HS256`
    - `ACCESS_TOKEN_EXPIRE_MINUTES`: `480`
-   - `DATABASE_URL`: `sqlite:///./manacity.db` (or `sqlite:////var/data/manacity.db` with a Persistent Disk)
+   - `DATABASE_URL`: Your PostgreSQL connection URL (Neon / Supabase / Render PostgreSQL).
    - `UPLOAD_DIR`: `app/uploads` (or `/var/data/uploads` with a Persistent Disk)
    - `MAX_UPLOAD_SIZE_MB`: `5`
-   - `CORS_ORIGINS`: Your Vercel frontend URL (e.g., `https://your-app.vercel.app`)
-4. Initialize the Administrator account using the Render Shell after the first deploy:
-   ```bash
-   python init_admin.py
-   ```
-   *(Optional for demo evaluation: `python seed_demo.py`)*
+   - `CORS_ORIGINS`: Your Vercel / frontend URL (e.g., `https://your-app.vercel.app`)
+   - `ADMIN_ALLOWED_EMAILS`: *(Optional)* Comma-separated officer emails or `@domain.com` suffixes permitted for Admin Portal OTP setup.
+   - `OTP_DEMO_FALLBACK`: `true` (displays prototype OTP in the UI when SMTP is not configured; set `false` once SMTP is configured).
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_USE_TLS`: *(Optional)* Configure for live email OTP delivery.
 
 ---
 
-## 3. Frontend Deployment on Vercel
+## 3. Admin Portal Onboarding & Password Reset
+
+No server-side CLI setup is required:
+
+1. Open `/login` and switch to **First-Time OTP Setup** inside the **Admin Portal** card.
+2. Enter the officer's name and email, request the 6-digit OTP, enter the OTP, and set a password.
+3. On subsequent visits, sign in directly with email and password.
+4. If an officer forgets their password, click **Forgot password?** under Admin Sign In to receive a 6-digit reset OTP and set a new password.
+
+---
+
+## 4. Frontend Deployment on Vercel
 
 The repository includes [`vercel.json`](../vercel.json) with SPA fallback rewrites so all React Router routes (`/citizen`, `/report`, `/admin`, `/login`, `/complaints/:id`) resolve cleanly on refresh.
 
@@ -54,5 +64,5 @@ The repository includes [`vercel.json`](../vercel.json) with SPA fallback rewrit
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 3. Set Environment Variable in Vercel:
-   - `VITE_API_BASE_URL`: Your deployed Render backend URL (e.g., `https://your-backend.onrender.com`) — **no trailing slash**.
-4. Deploy and copy your assigned `https://*.vercel.app` URL back into the Render backend's `CORS_ORIGINS` environment variable.
+   - `VITE_API_BASE_URL`: Your deployed Render backend URL (e.g., `https://manacity-ai-3.onrender.com`) — **no trailing slash**.
+4. Deploy and copy your assigned frontend URL into the Render backend's `CORS_ORIGINS` environment variable.

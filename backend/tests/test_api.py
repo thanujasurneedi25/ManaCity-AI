@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.auth import hash_password
-from app.config import settings
+from app.config import Settings, settings
 from app.database import Base, get_db
 from app.main import app
 from app.models import User
@@ -264,3 +264,124 @@ def test_all_ten_workflows(client: TestClient):
     assert updated["history"][1]["previous_status"] == "Pending"
     assert updated["history"][1]["new_status"] == "In Progress"
     assert "dispatched" in updated["history"][1]["remarks"]
+
+
+def test_admin_otp_setup_login_and_forgot_password(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "OTP_DEMO_FALLBACK", True)
+    monkeypatch.setattr(settings, "SMTP_HOST", "")
+    monkeypatch.setattr(settings, "ADMIN_ALLOWED_EMAILS", "@manacity.ai")
+
+    # 1. Disallowed domain is rejected when ADMIN_ALLOWED_EMAILS is configured
+    blocked_otp = client.post(
+        "/api/auth/admin/setup/request-otp",
+        json={"full_name": "Outside Officer", "email": "outsider@gmail.com"},
+    )
+    assert blocked_otp.status_code == 403
+
+    # 2. Request first-time admin setup OTP for allowed email
+    otp_req = client.post(
+        "/api/auth/admin/setup/request-otp",
+        json={"full_name": "Ward Officer", "email": "officer1@manacity.ai"},
+    )
+    assert otp_req.status_code == 200
+    otp_payload = otp_req.json()
+    assert otp_payload["delivery_mode"] == "demo"
+    demo_otp = otp_payload["demo_otp"]
+    assert len(demo_otp) == 6
+
+    # 3. Wrong OTP fails
+    bad_verify = client.post(
+        "/api/auth/admin/setup/verify",
+        json={
+            "email": "officer1@manacity.ai",
+            "otp_code": "000000" if demo_otp != "000000" else "111111",
+            "password": "OfficerPassword!1",
+            "confirm_password": "OfficerPassword!1",
+        },
+    )
+    assert bad_verify.status_code == 400
+
+    # 4. Valid OTP creates admin account, sets password, and returns admin JWT
+    ok_verify = client.post(
+        "/api/auth/admin/setup/verify",
+        json={
+            "email": "officer1@manacity.ai",
+            "otp_code": demo_otp,
+            "password": "OfficerPassword!1",
+            "confirm_password": "OfficerPassword!1",
+        },
+    )
+    assert ok_verify.status_code == 201
+    verify_data = ok_verify.json()
+    assert verify_data["user"]["role"] == "admin"
+
+    # 5. Subsequent login uses email + password without OTP
+    pw_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "officer1@manacity.ai",
+            "password": "OfficerPassword!1",
+            "portal": "admin",
+        },
+    )
+    assert pw_login.status_code == 200
+
+    # 6. Duplicate first-time setup for existing admin is rejected
+    dup_setup = client.post(
+        "/api/auth/admin/setup/request-otp",
+        json={"full_name": "Ward Officer", "email": "officer1@manacity.ai"},
+    )
+    assert dup_setup.status_code == 409
+
+    # 7. Forgot password sends reset OTP and updates password
+    reset_req = client.post(
+        "/api/auth/admin/forgot-password/request-otp",
+        json={"email": "officer1@manacity.ai"},
+    )
+    assert reset_req.status_code == 200
+    reset_otp = reset_req.json()["demo_otp"]
+
+    reset_verify = client.post(
+        "/api/auth/admin/forgot-password/verify",
+        json={
+            "email": "officer1@manacity.ai",
+            "otp_code": reset_otp,
+            "password": "NewOfficerPassword!2",
+            "confirm_password": "NewOfficerPassword!2",
+        },
+    )
+    assert reset_verify.status_code == 200
+
+    # Old password fails; new password succeeds
+    old_pw_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "officer1@manacity.ai",
+            "password": "OfficerPassword!1",
+            "portal": "admin",
+        },
+    )
+    assert old_pw_login.status_code == 401
+
+    new_pw_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "officer1@manacity.ai",
+            "password": "NewOfficerPassword!2",
+            "portal": "admin",
+        },
+    )
+    assert new_pw_login.status_code == 200
+
+
+def test_health_and_postgres_url_normalization(client: TestClient):
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["database_connected"] is True
+
+    pg_legacy = Settings(DATABASE_URL="postgres://user:pass@db.example.com:5432/manacity")
+    assert pg_legacy.database_url_resolved == "postgresql+psycopg://user:pass@db.example.com:5432/manacity"
+    assert pg_legacy.database_backend == "postgresql"
+
+    pg_standard = Settings(DATABASE_URL="postgresql://user:pass@db.example.com:5432/manacity?sslmode=require")
+    assert pg_standard.database_url_resolved == "postgresql+psycopg://user:pass@db.example.com:5432/manacity?sslmode=require"

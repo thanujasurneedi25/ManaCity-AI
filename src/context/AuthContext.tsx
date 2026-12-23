@@ -7,8 +7,10 @@ import {
   loginCitizen as authLoginCitizen,
   registerCitizen as authRegisterCitizen,
   saveStoredSession,
+  verifyAdminSetupOtp as authVerifyAdminSetupOtp,
 } from "@/services/authService";
 import type {
+  AdminOtpVerifyPasswordInput,
   AuthSession,
   AuthUser,
   CitizenRegisterInput,
@@ -24,6 +26,7 @@ interface AuthContextValue {
   loginCitizen: (credentials: LoginCredentials) => Promise<AuthUser>;
   registerCitizen: (input: CitizenRegisterInput) => Promise<AuthUser>;
   loginAdmin: (credentials: LoginCredentials) => Promise<AuthUser>;
+  completeAdminSetup: (input: AdminOtpVerifyPasswordInput) => Promise<AuthUser>;
   logout: () => void;
 }
 
@@ -56,7 +59,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch((err) => {
         if (cancelled) return;
         // Clear session if token is rejected (401/403)
-        if (err && typeof err === "object" && "status" in err && (err.status === 401 || err.status === 403)) {
+        if (
+          err &&
+          typeof err === "object" &&
+          "status" in err &&
+          (err.status === 401 || err.status === 403)
+        ) {
           clearStoredSession();
           setSession(null);
         }
@@ -94,6 +102,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return next.user;
   }, []);
 
+  const completeAdminSetup = React.useCallback(
+    async (input: AdminOtpVerifyPasswordInput) => {
+      const next = await authVerifyAdminSetupOtp(input);
+      setSession(next);
+      return next.user;
+    },
+    []
+  );
+
   const logout = React.useCallback(() => {
     clearStoredSession();
     setSession(null);
@@ -109,9 +126,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loginCitizen,
       registerCitizen,
       loginAdmin,
+      completeAdminSetup,
       logout,
     }),
-    [session, isInitializing, loginCitizen, registerCitizen, loginAdmin, logout]
+    [
+      session,
+      isInitializing,
+      loginCitizen,
+      registerCitizen,
+      loginAdmin,
+      completeAdminSetup,
+      logout,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

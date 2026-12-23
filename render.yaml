@@ -14,21 +14,34 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "480"
       - key: DATABASE_URL
-        value: sqlite:///./manacity.db
+        sync: false
       - key: UPLOAD_DIR
         value: app/uploads
       - key: MAX_UPLOAD_SIZE_MB
         value: "5"
       - key: CORS_ORIGINS
         sync: false
-      - key: ADMIN_INIT_NAME
+      - key: ADMIN_ALLOWED_EMAILS
         sync: false
-      - key: ADMIN_INIT_EMAIL
+      - key: OTP_EXPIRE_MINUTES
+        value: "10"
+      - key: OTP_DEMO_FALLBACK
+        value: "true"
+      - key: SMTP_HOST
         sync: false
-      - key: ADMIN_INIT_PASSWORD
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
         sync: false
-# NOTE ON STORAGE PERSISTENCE:
-# Free/ephemeral Render instances reset local disks on redeploy or spin-down.
-# To persist SQLite (`manacity.db`) and uploaded photos (`app/uploads`) in production,
-# attach a Render Persistent Disk (e.g., mounted at `/var/data` and point DATABASE_URL
-# and UPLOAD_DIR there) or migrate to PostgreSQL + external object storage (S3/R2).
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_USE_TLS
+        value: "true"
+# NOTE ON DATABASE & STORAGE PERSISTENCE:
+# Set DATABASE_URL in Render Environment Variables to your PostgreSQL connection string
+# (e.g., Neon, Supabase, or Render PostgreSQL: postgresql://user:pass@host/dbname?sslmode=require)
+# so citizen complaints, status history, and admin accounts persist across deploys.
+# For uploaded photos (`app/uploads`), attach a Render Persistent Disk mounted at `/var/data`
+# and set UPLOAD_DIR=/var/data/uploads, or migrate to S3/R2 object storage.
